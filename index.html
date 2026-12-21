@@ -31,6 +31,7 @@ textarea{width:100%;min-height:90px;font-size:14px;border-radius:10px;border:1px
 <header><h1>Relevé de pièce AR</h1></header>
 <main id="home">
   <p>Scannez le sol, puis visez chaque coin de la pièce au ras du sol, en tournant dans le sens des aiguilles d’une montre, et touchez <b>Coin</b>. Commencez par l’angle gauche du mur qui a la fenêtre principale : ce sera le mur 1.</p>
+  <p class="m">Pour plus de précision, restez à 1 ou 2 m du coin visé et visez bien la jonction des deux murs au ras du sol.</p>
   <p class="m">Fonctionne dans Chrome sur un téléphone Android compatible ARCore. Rien n’est envoyé sur Internet : le plan reste dans le téléphone et se copie dans l’appli Dimensionnement clim.</p>
   <button class="btn" id="start">Démarrer le relevé</button>
   <p id="msg" class="warn" hidden></p>
@@ -79,12 +80,16 @@ $('start').onclick=async()=>{
 
 function frame(t,f){
   if(f&&hitSrc){const h=f.getHitTestResults(hitSrc);hitPos=null;
+    /* 1) les détections de surfaces horizontales servent seulement à trouver la hauteur du sol */
     if(h.length){const p=h[0].getPose(refSpace);if(p){const m=new THREE.Matrix4().fromArray(p.transform.matrix),v=new THREE.Vector3().setFromMatrixPosition(m),n=new THREE.Vector3(0,1,0).applyMatrix4(new THREE.Matrix4().extractRotation(m));
-      if(n.y>.85){/* surface horizontale : le sol (on garde le plus bas vu) */if(floorY==null||v.y<floorY+.05){floorY=floorY==null?v.y:Math.min(floorY,v.y);}
-        if(Math.abs(v.y-floorY)<.12){v.y=floorY;hitPos=v}}}}
+      if(n.y>.85&&(floorY==null||v.y<floorY+.05))floorY=floorY==null?v.y:Math.min(floorY,v.y)}}
+    /* 2) ensuite on prolonge le sol partout, jusque dans les coins : intersection du rayon de visée avec le plan du sol */
+    const vp=floorY!=null&&f.getViewerPose(refSpace);
+    if(vp){const t=vp.transform,o=new THREE.Vector3(t.position.x,t.position.y,t.position.z),d=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w));
+      if(d.y<-.08){const k=(floorY-o.y)/d.y;if(k>0&&k<12)hitPos=o.add(d.multiplyScalar(k))}}
     reticle.visible=!!hitPos;if(hitPos)reticle.position.copy(hitPos);
     $('add').disabled=!hitPos;$('close').disabled=pts.length<3;
-    if(!hitPos)$('hint').textContent=floorY==null?'Balayez lentement le sol avec le téléphone…':'Visez le sol (le cercle jaune doit apparaître)';
+    if(!hitPos)$('hint').textContent=floorY==null?'Balayez lentement le sol avec le téléphone…':'Inclinez le téléphone vers le sol';
     else $('hint').textContent=pts.length?'Visez le coin suivant au ras du sol':'Visez le premier coin au ras du sol (angle gauche du mur 1)';
     if(hitPos&&pts.length){const a=pts[pts.length-1];liveLine.geometry.setFromPoints([a,hitPos]);liveLine.computeLineDistances();liveLine.visible=true;$('live').textContent=fr(a.distanceTo(hitPos))+' m'}
     else{liveLine.visible=false;$('live').textContent=''}}
